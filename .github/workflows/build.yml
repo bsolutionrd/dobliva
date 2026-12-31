@@ -1,0 +1,96 @@
+name: Compilar Dobliva
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Código de Dobliva
+        uses: actions/checkout@v4
+
+      - name: Motor net-merge (MIT, commit fijo)
+        uses: actions/checkout@v4
+        with:
+          repository: net-merge/android
+          ref: f33a41a3e011e992ac08f2cef420594bf10fab83
+          path: engine-src
+
+      - name: Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: engine-src/golib/go.mod
+          cache-dependency-path: engine-src/golib/go.sum
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK 35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Compilar motor Go (gomobile)
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cd engine-src
+          ./scripts/build-go.sh
+          mkdir -p ../app/libs
+          cp app/libs/netmerge.aar ../app/libs/netmerge.aar
+
+      - name: Llave de firma (Secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/dobliva.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/dobliva.jks" >> "$GITHUB_ENV"
+            echo "Firma: llave propia de Dobliva (Secrets)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Sin Secrets de firma: el APK sale con firma de depuración. Crea KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS y KEY_PASSWORD para la firma propia."
+            echo "Firma: depuración (faltan los Secrets)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Compilar APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Preparar APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/Dobliva-v1.0.0.apk
+          cd out && sha256sum Dobliva-v1.0.0.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dobliva-v1.0.0
+          path: out/*
+          if-no-files-found: error
+
+      - name: Release v1.0.0
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 out/Dobliva-v1.0.0.apk out/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Dobliva v1.0.0" \
+            --notes "Primera versión (Fase 1): une Wi-Fi y datos móviles a la vez. Descarga Dobliva-v1.0.0.apk en tu teléfono e instálalo. Android 8.0 o más nuevo. Ojo: gasta datos móviles aunque estés en Wi-Fi, y Android solo permite una VPN activa a la vez." \
+            || gh release upload v1.0.0 out/Dobliva-v1.0.0.apk out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
