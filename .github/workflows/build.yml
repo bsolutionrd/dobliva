@@ -55,16 +55,15 @@ jobs:
 
       - name: Llave de firma (Secrets)
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          B64_1: ${{ secrets.KEYSTORE_B64_1 }}
+          B64_2: ${{ secrets.KEYSTORE_B64_2 }}
+          B64_3: ${{ secrets.KEYSTORE_B64_3 }}
+          B64_4: ${{ secrets.KEYSTORE_B64_4 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/dobliva.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/dobliva.jks" >> "$GITHUB_ENV"
-            echo "Firma: llave propia de Dobliva (Secrets)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Sin Secrets de firma: el APK sale con firma de depuración. Crea KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS y KEY_PASSWORD para la firma propia."
-            echo "Firma: depuración (faltan los Secrets)." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          printf '%s%s%s%s' "$B64_1" "$B64_2" "$B64_3" "$B64_4" | base64 -d > "$RUNNER_TEMP/dobliva.jks"
+          echo "e8146d05d13d6b7ab5a7df531b57214bbb7d0014532b732d005eafbbac07762d  $RUNNER_TEMP/dobliva.jks" | sha256sum -c -
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/dobliva.jks" >> "$GITHUB_ENV"
+          echo "Firma: llave propia de Dobliva (Secrets, huella verificada)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compilar APK
         env:
