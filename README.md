@@ -8,7 +8,7 @@ velocidad real de cada una. Si una red cae, las conexiones nuevas siguen por la 
 
 ## Descargar
 
-Ve a [Releases](../../releases) y descarga **Dobliva-v1.0.0.apk** en tu teléfono.
+Ve a [Releases](../../releases) y descarga **Dobliva-v1.1.0.apk** en tu teléfono.
 Ábrelo e instálalo (Android 8.0 o más nuevo). Al encenderla por primera vez, Android
 pide permiso de VPN: toca **Aceptar**.
 
@@ -28,6 +28,20 @@ Modos:
 2. **Velocidad máxima** — las dos redes a fondo, sin límites.
 3. **Respaldo automático** — el Wi-Fi manda; los datos solo entran si el Wi-Fi
    cae o va lento.
+
+## Bloqueador y firewall (1.1.0)
+
+- **Bloqueador DNS real**: las consultas DNS (UDP 53) se interceptan dentro del
+  túnel y los dominios de las listas StevenBlack, AdGuard y EasyList responden
+  0.0.0.0. Contador y registro en vivo reales, lista blanca que manda y
+  actualización de listas desde la app. No ve el DNS cifrado (DoH/DoT) interno
+  de algunas apps.
+- **Firewall por app**: Permitir / Solo primer plano / Bloquear, separado para
+  Wi-Fi y datos. Bloquear en ambas redes corta la app dentro del túnel; con
+  Shizuku autorizado se refuerza el bloqueo de datos en segundo plano vía
+  `cmd netpolicy`. Acciones en lote y exportar/importar reglas en JSON.
+- **Límite de datos por día**: al llegar, los datos salen del reparto hasta
+  el día siguiente.
 
 ## Límites honestos
 

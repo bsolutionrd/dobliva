@@ -30,6 +30,25 @@ object EngineBus {
     var datos by mutableStateOf(NetUi("Datos móviles"))
     var mode by mutableStateOf(Mode.EQUILIBRIO)
     var dark by mutableStateOf(false)
+    var dataUsedTodayGb by mutableStateOf(0.0)
+    var dataCut by mutableStateOf(false)
+}
+
+data class DnsLogEntry(val domain: String, val hora: String, val blocked: Boolean)
+
+object DnsBus {
+    var blockedToday by mutableStateOf(0)
+    var log by mutableStateOf<List<DnsLogEntry>>(emptyList())
+    var domains by mutableStateOf(0)
+    var updated by mutableStateOf("sin descargar")
+    var updating by mutableStateOf(false)
+    var status by mutableStateOf("")
+}
+
+object FwBus {
+    var state by mutableStateOf("")
+    var lastResult by mutableStateOf("")
+    var applying by mutableStateOf(false)
 }
 
 object Prefs {
@@ -41,4 +60,8 @@ object Prefs {
     fun setBool(ctx: Context, k: String, v: Boolean) = p(ctx).edit().putBoolean(k, v).apply()
     fun str(ctx: Context, k: String, def: String = "") = p(ctx).getString(k, def) ?: def
     fun setStr(ctx: Context, k: String, v: String) = p(ctx).edit().putString(k, v).apply()
+    fun int(ctx: Context, k: String, def: Int = 0) = p(ctx).getInt(k, def)
+    fun setInt(ctx: Context, k: String, v: Int) = p(ctx).edit().putInt(k, v).apply()
+    fun long(ctx: Context, k: String, def: Long = 0) = p(ctx).getLong(k, def)
+    fun setLong(ctx: Context, k: String, v: Long) = p(ctx).edit().putLong(k, v).apply()
 }

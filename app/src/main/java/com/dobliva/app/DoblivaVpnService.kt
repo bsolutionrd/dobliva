@@ -20,6 +20,9 @@ import org.json.JSONObject
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -47,6 +50,8 @@ class DoblivaVpnService : VpnService() {
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private var tun: ParcelFileDescriptor? = null
+    private var proxy: TunProxy? = null
+    private var lastDatosBytes = -1L
     private var tracker: NetworkTracker? = null
     private var nets: List<NetworkTracker.Tracked> = emptyList()
     private val main = Handler(Looper.getMainLooper())
@@ -78,7 +83,7 @@ class DoblivaVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
-            ACTION_MODE -> { applyModeToEngine(); pushNetworks(); return START_STICKY }
+            ACTION_MODE -> { applyModeToEngine(); checkDataLimit(force = true); pushNetworks(); return START_STICKY }
         }
         goForeground()
         if (!EngineBus.running && !EngineBus.starting) begin()
@@ -90,6 +95,9 @@ class DoblivaVpnService : VpnService() {
         EngineBus.error = null
         EngineBus.mode = Prefs.mode(this)
         runCatching { netmerge.Netmerge.startMonitor() }
+        DnsBlocker.ensureLists(this)
+        Firewall.applyWithShizuku(this)
+        restoreDataUsage()
         applyModeToEngine()
         val t = NetworkTracker(this) { list -> main.post { onNetworks(list) } }
         tracker = t
@@ -118,6 +126,7 @@ class DoblivaVpnService : VpnService() {
     private fun pushNetworks() {
         val arr = JSONArray()
         for (n in nets) {
+            if (EngineBus.dataCut && n.transport == NetworkCapabilities.TRANSPORT_CELLULAR) continue
             val weight = when {
                 EngineBus.mode != Mode.RESPALDO -> 0.0
                 n.transport == NetworkCapabilities.TRANSPORT_CELLULAR -> 0.05
@@ -172,7 +181,17 @@ class DoblivaVpnService : VpnService() {
         pushNetworks()
         try {
             netmerge.Netmerge.setOwnerResolver(ownerResolver)
-            netmerge.Netmerge.start(pfd.detachFd().toLong(), MTU.toLong())
+            // Puente propio: DNS y firewall se aplican antes del motor.
+            val pair = TunProxy.socketPair()
+            val enginePfd = ParcelFileDescriptor.dup(pair[0])
+            runCatching { android.system.Os.close(pair[0]) }
+            netmerge.Netmerge.start(enginePfd.detachFd().toLong(), MTU.toLong())
+            proxy = TunProxy(
+                this, pfd.fileDescriptor, pair[1],
+                protect = { true }, // la app está fuera de su VPN: el DNS saliente no entra al túnel
+                wifiPresent = { nets.any { it.name.startsWith("Wi-Fi") } },
+                datosPresent = { !EngineBus.dataCut && nets.any { it.name.startsWith("Datos") } }
+            ).also { it.start() }
         } catch (e: Exception) {
             fail("El motor no pudo arrancar: ${e.message}")
             return
@@ -211,6 +230,47 @@ class DoblivaVpnService : VpnService() {
         }
         EngineBus.wifi = wifi ?: EngineBus.wifi.copy(present = nets.any { it.name.startsWith("Wi-Fi") })
         EngineBus.datos = datos ?: EngineBus.datos.copy(present = nets.any { it.name.startsWith("Datos") })
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (!o.optString("name").startsWith("Wi-Fi")) {
+                accountData(o.optLong("bytesIn") + o.optLong("bytesOut"))
+            }
+        }
+    }
+
+    private fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private fun restoreDataUsage() {
+        if (Prefs.str(this, "datos_dia") != today()) {
+            Prefs.setStr(this, "datos_dia", today())
+            Prefs.setLong(this, "datos_bytes_hoy", 0)
+        }
+        EngineBus.dataUsedTodayGb = Prefs.long(this, "datos_bytes_hoy") / 1e9
+        lastDatosBytes = -1
+        checkDataLimit(force = true)
+    }
+
+    private fun accountData(totalBytes: Long) {
+        if (lastDatosBytes >= 0 && totalBytes > lastDatosBytes) {
+            val used = Prefs.long(this, "datos_bytes_hoy") + (totalBytes - lastDatosBytes)
+            Prefs.setLong(this, "datos_bytes_hoy", used)
+            EngineBus.dataUsedTodayGb = used / 1e9
+        }
+        lastDatosBytes = totalBytes
+        checkDataLimit()
+    }
+
+    /** Límite diario real: al llegar, los datos salen del reparto hasta mañana. */
+    private fun checkDataLimit(force: Boolean = false) {
+        val limitGb = Prefs.str(this, "limite_datos_gb").toDoubleOrNull() ?: 0.0
+        val cut = limitGb > 0 && EngineBus.dataUsedTodayGb >= limitGb
+        if (cut != EngineBus.dataCut) {
+            EngineBus.dataCut = cut
+            if (tun != null) pushNetworks()
+            updateNotification()
+        } else if (force && tun != null) {
+            pushNetworks()
+        }
     }
 
     private fun measurePings() {
@@ -241,8 +301,11 @@ class DoblivaVpnService : VpnService() {
         main.removeCallbacks(refresh)
         main.removeCallbacks(establishAnyway)
         runCatching { netmerge.Netmerge.stop() }
+        proxy?.stop()
+        proxy = null
         runCatching { tun?.close() }
         tun = null
+        lastDatosBytes = -1
         tracker?.stop()
         tracker = null
         nets = emptyList()
@@ -276,6 +339,7 @@ class DoblivaVpnService : VpnService() {
         )
         val total = EngineBus.wifi.mbpsDown + EngineBus.datos.mbpsDown
         val text = when {
+            EngineBus.running && EngineBus.dataCut -> "Límite de datos de hoy alcanzado · solo Wi-Fi"
             EngineBus.running -> "Wi-Fi + datos a la vez · %.1f Mbps".format(total)
             EngineBus.starting -> "Encendiendo…"
             else -> "Apagado"
