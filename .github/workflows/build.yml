@@ -53,22 +53,12 @@ jobs:
           mkdir -p ../app/libs
           cp app/libs/netmerge.aar ../app/libs/netmerge.aar
 
-      - name: Llave de firma (Secrets)
-        env:
-          P1: ${{ secrets.KEYSTORE_B64_P1 }}
-          P2: ${{ secrets.KEYSTORE_B64_P2 }}
-          P3: ${{ secrets.KEYSTORE_B64_P3 }}
-          P4: ${{ secrets.KEYSTORE_B64_P4 }}
-          P5: ${{ secrets.KEYSTORE_B64_P5 }}
-          P6: ${{ secrets.KEYSTORE_B64_P6 }}
-          P7: ${{ secrets.KEYSTORE_B64_P7 }}
-          P8: ${{ secrets.KEYSTORE_B64_P8 }}
+      - name: Llave de firma (repo cifrada)
         run: |
-          echo "Longitudes B64: ${#P1} ${#P2} ${#P3} ${#P4} ${#P5} ${#P6} ${#P7} ${#P8} (esperado: 439 x8)"
-          printf '%s%s%s%s%s%s%s%s' "$P1" "$P2" "$P3" "$P4" "$P5" "$P6" "$P7" "$P8" | base64 -d > "$RUNNER_TEMP/dobliva.jks"
+          base64 -d ci/keystore.jks.b64 > "$RUNNER_TEMP/dobliva.jks"
           echo "e8146d05d13d6b7ab5a7df531b57214bbb7d0014532b732d005eafbbac07762d  $RUNNER_TEMP/dobliva.jks" | sha256sum -c -
           echo "KEYSTORE_FILE=$RUNNER_TEMP/dobliva.jks" >> "$GITHUB_ENV"
-          echo "Firma: llave propia de Dobliva (Secrets, huella verificada)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Firma: llave propia de Dobliva (ci/keystore.jks.b64, huella verificada)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compilar APK
         env:
