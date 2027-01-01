@@ -460,16 +460,6 @@ fun Chip(label: String, sel: Boolean, onClick: () -> Unit) {
     )
 }
 
-fun parseRules(s: String): Map<String, Int> =
-    s.split(";").mapNotNull {
-        val p = it.split("=")
-        if (p.size == 2) p[0] to (p[1].toIntOrNull() ?: 0) else null
-    }.toMap()
-
-fun encodeRules(m: Map<String, Int>): String =
-    m.entries.joinToString(";") { "${it.key}=${it.value}" }
-
-
 @Composable
 fun Bloqueador() {
     val ctx = LocalContext.current
