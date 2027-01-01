@@ -583,8 +583,7 @@ fun Bloqueador() {
                     val d = nuevo.trim().lowercase()
                     if (d.isNotBlank() && d !in blanca) {
                         blanca = blanca + d
-                        Prefs.setStr(ctx, "lista_blanca", blanca.joinToString("
-"))
+                        Prefs.setStr(ctx, "lista_blanca", blanca.joinToString("\n"))
                     }
                     nuevo = ""
                 }, shape = RoundedCornerShape(8.dp)) { Text("Añadir") }
@@ -599,8 +598,7 @@ fun Bloqueador() {
                 Text("Quitar", color = Color(0xFFDC2626), fontSize = 13.sp,
                     modifier = Modifier.clickable {
                         blanca = blanca - d
-                        Prefs.setStr(ctx, "lista_blanca", blanca.joinToString("
-"))
+                        Prefs.setStr(ctx, "lista_blanca", blanca.joinToString("\n"))
                     }.padding(6.dp))
             }
         }
