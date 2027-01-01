@@ -17,3 +17,23 @@ gradle.buildFinished {
         println("::error title=Dobliva build::" + parts.joinToString(" <- ").replace("\n", " | ").take(900))
     }
 }
+
+// Diagnóstico: captura errores del compilador Kotlin como anotación.
+val kotlinErrors = mutableListOf<String>()
+allprojects {
+    tasks.configureEach {
+        doFirst {
+            logging.addStandardOutputListener { m: CharSequence ->
+                if (m.contains("e: ") || m.contains("error:")) kotlinErrors.add(m.toString())
+            }
+            logging.addStandardErrorListener { m: CharSequence ->
+                if (m.contains("e: ") || m.contains("error:")) kotlinErrors.add(m.toString())
+            }
+        }
+    }
+}
+gradle.buildFinished {
+    if (kotlinErrors.isNotEmpty()) {
+        println("::error title=Kotlin::" + kotlinErrors.joinToString(" | ").replace("\n", " ").take(1500))
+    }
+}
