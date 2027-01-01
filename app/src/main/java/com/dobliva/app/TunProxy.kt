@@ -295,7 +295,7 @@ class TunProxy(
         /** Par de sockets datagrama: [para el motor, para el puente]. */
         fun socketPair(): Array<FileDescriptor> {
             val pair = arrayOf(FileDescriptor(), FileDescriptor())
-            Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_DGRAM, 0, pair)
+            Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_DGRAM, 0, pair[0], pair[1])
             for (fd in pair) {
                 runCatching { Os.setsockoptInt(fd, OsConstants.SOL_SOCKET, OsConstants.SO_RCVBUF, 1 shl 20) }
                 runCatching { Os.setsockoptInt(fd, OsConstants.SOL_SOCKET, OsConstants.SO_SNDBUF, 1 shl 20) }
