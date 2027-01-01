@@ -70,23 +70,23 @@ jobs:
       - name: Preparar APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/Dobliva-v1.0.0.apk
-          cd out && sha256sum Dobliva-v1.0.0.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cp app/build/outputs/apk/release/app-release.apk out/Dobliva-v1.1.0.apk
+          cd out && sha256sum Dobliva-v1.1.0.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Dobliva-v1.0.0
+          name: Dobliva-v1.1.0
           path: out/*
           if-no-files-found: error
 
-      - name: Release v1.0.0
+      - name: Release v1.1.0
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.0 out/Dobliva-v1.0.0.apk out/SHA256SUMS.txt \
+          gh release create v1.1.0 out/Dobliva-v1.1.0.apk out/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Dobliva v1.0.0" \
-            --notes "Primera versión (Fase 1): une Wi-Fi y datos móviles a la vez. Descarga Dobliva-v1.0.0.apk en tu teléfono e instálalo. Android 8.0 o más nuevo. Ojo: gasta datos móviles aunque estés en Wi-Fi, y Android solo permite una VPN activa a la vez." \
-            || gh release upload v1.0.0 out/Dobliva-v1.0.0.apk out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+            --title "Dobliva v1.1.0" \
+            --notes "Dobliva 1.1.0: motor dual Wi-Fi+datos, bloqueador DNS real en el túnel, firewall por app con Shizuku y límite de datos/día. Una sola VPN activa; gasta datos móviles aunque estés en Wi-Fi." \
+            || gh release upload v1.1.0 out/Dobliva-v1.1.0.apk out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
